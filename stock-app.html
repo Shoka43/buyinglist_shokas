@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ストック帳">
+  <meta name="theme-color" content="#F5F0E8">
+  <title>ストック帳</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --green-a:  #E8F5E8;
+      --green-b:  #D0EDD0;
+      --coral-a:  #FFF0EC;
+      --coral-b:  #FFE0D4;
+      --sage:     #4E8060;
+      --bg:       #F5F0E8;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      overscroll-behavior: none;
+      overflow: hidden;
+    }
+
+    body {
+      font-family: 'Nunito', 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', sans-serif;
+      background: var(--bg);
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    /* ── Dot-grid background ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: radial-gradient(circle, rgba(78,128,96,.07) 1px, transparent 1px);
+      background-size: 22px 22px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #appRoot { position: relative; z-index: 1; }
+
+    /* ── Safe-area helpers ── */
+    .pt-safe { padding-top: calc(var(--safe-top) + 14px); }
+    .pb-safe { padding-bottom: calc(var(--safe-bottom) + 14px); }
+
+    /* ═══════════════════════════════════════
+       FLIP CARD
+    ═══════════════════════════════════════ */
+    .flip-card { perspective: 1400px; cursor: pointer; }
+
+    .flip-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      -webkit-transform-style: preserve-3d;
+      transition: transform .55s cubic-bezier(.4, .0, .2, 1);
+      will-change: transform;
+    }
+    .flip-inner.flipped { transform: rotateY(180deg); }
+
+    .flip-face {
+      position: absolute;
+      inset: 0;
+      border-radius: 22px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 11px 13px;
+      overflow: hidden;
+    }
+    .flip-back { transform: rotateY(180deg); }
+
+    /* ── Card entrance stagger ── */
+    @keyframes cardEnter {
+      from { opacity: 0; transform: scale(.9) translateY(14px); }
+      to   { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .card-enter {
+      opacity: 0;
+      animation: cardEnter .4s cubic-bezier(.34, 1.4, .64, 1) forwards;
+    }
+
+    /* ═══════════════════════════════════════
+       TAB PANES
+    ═══════════════════════════════════════ */
+    .tab-pane { display: none; opacity: 0; }
+    .tab-pane.show {
+      display: block;
+      animation: paneEnter .22s ease forwards;
+    }
+    @keyframes paneEnter {
+      from { opacity: 0; transform: translateY(7px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Tab button ── */
+    .tab-btn {
+      position: relative;
+      transition: background .2s ease, color .2s ease, box-shadow .2s ease;
+    }
+    .tab-btn.active {
+      background: white;
+      color: #1A3520;
+      box-shadow: 0 1px 6px rgba(0,0,0,.11);
+    }
+    .tab-btn:not(.active) { background: transparent; color: #7A9E80; }
+
+    /* ═══════════════════════════════════════
+       SHOPPING LIST
+    ═══════════════════════════════════════ */
+    @keyframes listItemIn {
+      from { opacity: 0; transform: translateX(-10px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .list-item-in {
+      opacity: 0;
+      animation: listItemIn .25s ease forwards;
+    }
+
+    @keyframes checkOut {
+      0%   { opacity: 1; transform: scale(1) translateX(0); }
+      100% { opacity: 0; transform: scale(.88) translateX(22px); }
+    }
+    .check-out {
+      animation: checkOut .3s ease forwards;
+      pointer-events: none;
+    }
+
+    /* ═══════════════════════════════════════
+       MODAL
+    ═══════════════════════════════════════ */
+    .modal-overlay {
+      display: none;
+      opacity: 0;
+      transition: opacity .25s ease;
+    }
+    .modal-overlay.open   { display: flex; }
+    .modal-overlay.vis    { opacity: 1; }
+
+    .modal-sheet {
+      transform: translateY(100%);
+      transition: transform .35s cubic-bezier(.4,.0,.2,1);
+    }
+    .modal-sheet.up { transform: translateY(0); }
+
+    /* ═══════════════════════════════════════
+       EMOJI PICKER
+    ═══════════════════════════════════════ */
+    .emoji-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      font-size: 21px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background .12s, transform .1s;
+      flex-shrink: 0;
+    }
+    .emoji-btn:active { transform: scale(.84); }
+    .emoji-btn.sel {
+      background: #D8F0E2;
+      outline: 2px solid var(--sage);
+    }
+
+    /* ═══════════════════════════════════════
+       MISC UTILITIES
+    ═══════════════════════════════════════ */
+    .hide-scroll::-webkit-scrollbar { display: none; }
+    .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes inputShake {
+      0%,100% { transform: translateX(0); }
+      20%,60% { transform: translateX(-6px); }
+      40%,80% { transform: translateX(6px); }
+    }
+    .shake { animation: inputShake .38s ease; }
+
+    /* ── Badge ── */
+    .badge {
+      position: absolute;
+      top: -3px; right: -3px;
+      min-width: 17px; height: 17px;
+      border-radius: 9px;
+      background: #ef4444;
+      color: white;
+      font-size: 10px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      padding: 0 4px;
+      border: 1.5px solid var(--bg);
+    }
+
+    /* ── FAB ring pulse ── */
+    @keyframes fabPulse {
+      0%   { box-shadow: 0 4px 18px rgba(78,128,96,.45); }
+      50%  { box-shadow: 0 4px 28px rgba(78,128,96,.65); }
+      100% { box-shadow: 0 4px 18px rgba(78,128,96,.45); }
+    }
+    .fab-btn { animation: fabPulse 2.5s ease infinite; }
+    .fab-btn:active { transform: scale(.88) !important; animation: none; }
+  </style>
+</head>
+
+<body>
+<div id="appRoot" class="h-screen max-w-md mx-auto flex flex-col">
+
+  <!-- ═══════ HEADER ═══════ -->
+  <header class="flex-shrink-0 pt-safe px-5 pb-1">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-[1.7rem] font-black text-[#1A3520] tracking-tight leading-tight">ストック帳</h1>
+        <p id="summary" class="text-[11px] font-bold text-[#6B9870] mt-0.5 transition-all duration-300"></p>
+      </div>
+      <button onclick="openModal(null)" class="fab-btn w-12 h-12 rounded-2xl bg-[#4E8060] flex items-center justify-center active:scale-90 transition-transform">
+        <i data-lucide="plus" class="w-6 h-6 text-white"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ═══════ TAB BAR ═══════ -->
+  <div class="flex-shrink-0 px-4 pt-2 pb-3">
+    <div class="flex rounded-2xl p-1 gap-1" style="background:rgba(255,255,255,.5); backdrop-filter:blur(8px); box-shadow:inset 0 1px 3px rgba(0,0,0,.06)">
+      <button id="btn-inventory" onclick="switchTab('inventory')"
+        class="tab-btn active flex-1 py-2 rounded-xl text-[13px] font-black flex items-center justify-center gap-1.5">
+        <i data-lucide="layout-grid" class="w-[15px] h-[15px]"></i><span>在庫</span>
+      </button>
+      <button id="btn-shopping" onclick="switchTab('shopping')"
+        class="tab-btn flex-1 py-2 rounded-xl text-[13px] font-black flex items-center justify-center gap-1.5 relative">
+        <i data-lucide="shopping-cart" class="w-[15px] h-[15px]"></i><span>買い物リスト</span>
+        <span id="badge" class="badge hidden"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══════ CONTENT ═══════ -->
+  <div class="flex-1 overflow-y-auto hide-scroll" id="contentArea">
+
+    <!-- Inventory Pane -->
+    <div id="pane-inventory" class="tab-pane show p-4" style="padding-bottom:calc(var(--safe-bottom) + 96px)">
+      <div id="itemGrid" class="grid grid-cols-2 gap-3"></div>
+      <div id="emptyInv" style="display:none" class="flex-col items-center justify-center py-16 text-center">
+        <span class="text-5xl mb-3 block">📦</span>
+        <p class="font-black text-[#4E8060] text-base">まだアイテムがありません</p>
+        <p class="text-xs text-[#A0C0A0] mt-1">右上の ＋ ボタンで追加しましょう</p>
+      </div>
+    </div>
+
+    <!-- Shopping Pane -->
+    <div id="pane-shopping" class="tab-pane p-4" style="padding-bottom:calc(var(--safe-bottom) + 96px)">
+      <div class="flex items-end justify-between mb-5">
+        <div>
+          <p class="text-[10px] font-black text-[#7A9E80] uppercase tracking-widest">BUY LIST</p>
+          <h2 id="shopCount" class="text-3xl font-black text-[#1A3520] leading-tight">0 品</h2>
+        </div>
+        <button id="allBoughtBtn" onclick="markAllBought()"
+          class="hidden px-5 py-2.5 rounded-full text-sm font-black text-white active:scale-95 transition-transform"
+          style="background:var(--sage); box-shadow:0 4px 14px rgba(78,128,96,.35)">
+          全部買った ✓
+        </button>
+      </div>
+      <div id="shopList"></div>
+      <div id="emptyShop" style="display:none" class="flex-col items-center justify-center py-12 text-center">
+        <span class="text-5xl mb-3 block">🛍️</span>
+        <p class="font-black text-[#4E8060] text-base">買い物リストは空です</p>
+        <p class="text-xs text-[#A0C0A0] mt-1">カードをタップして在庫切れにしましょう</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══════ MODAL (bottom sheet) ═══════ -->
+<div id="modalOverlay" class="modal-overlay fixed inset-0 bg-black/40 z-50 items-end justify-center"
+  onclick="if(event.target===this) closeModal()">
+  <div id="modalSheet" class="modal-sheet w-full max-w-md pb-safe rounded-t-[28px] hide-scroll"
+    style="max-height:92vh; overflow-y:auto; background:var(--bg); box-shadow:0 -6px 40px rgba(0,0,0,.18)">
+
+    <!-- Handle -->
+    <div class="flex justify-center pt-3 pb-1">
+      <div class="w-10 h-1.5 rounded-full bg-gray-300"></div>
+    </div>
+
+    <!-- Modal header -->
+    <div class="flex items-center justify-between px-5 pt-2 pb-3">
+      <h2 id="modalTitle" class="text-xl font-black text-[#1A3520]">アイテムを追加</h2>
+      <button onclick="closeModal()"
+        class="w-8 h-8 rounded-full bg-gray-100/80 flex items-center justify-center active:scale-90 transition-transform">
+        <i data-lucide="x" class="w-4 h-4 text-gray-500"></i>
+      </button>
+    </div>
+
+    <div class="px-5 pb-2">
+      <!-- Emoji preview + Name input -->
+      <div class="flex items-center gap-3 mb-4">
+        <div id="emojiPreview" class="w-16 h-16 rounded-2xl bg-white flex items-center justify-center text-4xl flex-shrink-0"
+          style="box-shadow:0 2px 10px rgba(0,0,0,.09)">📦</div>
+        <input id="nameInput" type="text" placeholder="アイテム名（例：牛乳）" maxlength="12"
+          class="flex-1 h-16 bg-white rounded-2xl px-4 text-[#1A3520] font-bold text-base border-none"
+          style="box-shadow:0 2px 10px rgba(0,0,0,.09); outline:none;"
+          onfocus="this.style.outline='2.5px solid #4E8060'; this.style.outlineOffset='-1px'"
+          onblur="this.style.outline='none'">
+      </div>
+
+      <!-- Emoji picker -->
+      <p class="text-[10px] font-black text-[#7A9E80] uppercase tracking-widest mb-2">アイコンを選ぶ</p>
+      <div class="bg-white rounded-2xl p-3 mb-4 hide-scroll"
+        style="box-shadow:0 2px 10px rgba(0,0,0,.07); max-height:170px; overflow-y:auto">
+        <div id="emojiGrid" class="grid gap-1" style="grid-template-columns:repeat(8,1fr)"></div>
+      </div>
+
+      <!-- Action buttons -->
+      <div class="flex gap-2">
+        <button id="deleteBtn" onclick="deleteItem()"
+          class="hidden w-14 h-14 rounded-2xl bg-red-100 flex items-center justify-center active:scale-90 transition-transform">
+          <i data-lucide="trash-2" class="w-5 h-5 text-red-500"></i>
+        </button>
+        <button onclick="saveItem()"
+          class="flex-1 h-14 rounded-2xl font-black text-base text-white active:scale-95 transition-transform"
+          style="background:var(--sage); box-shadow:0 4px 18px rgba(78,128,96,.35)">
+          保存する
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   CONSTANTS
+═══════════════════════════════════════════════════════ */
+const STORAGE_KEY = 'stokcho_v2';
+
+const EMOJIS = [
+  '🥚','🥛','🍞','🥖','🧈','🧀','🍅','🧅','🥕','🥦','🥬','🌽',
+  '🥑','🍎','🍊','🍋','🍌','🍇','🫐','🥝','🍓','🍒','🍑','🫒',
+  '🥩','🍗','🐟','🦐','🥓','🌾','🫘','🥜','🍄','🫙','🧂','🥡',
+  '☕','🍵','🧃','🥤','🧊','🍶','🫖','🍺',
+  '🧴','🧻','🧼','🪥','🪒','🧽','📦','💊','🩹',
+  '🧹','🧺','🪴','🧯','✏️','📝','🔦','🕯️','🎁','🛒','💡','🔋',
+];
+
+const DEFAULTS = [
+  { id:'i1',  name:'卵',             emoji:'🥚', inStock:true },
+  { id:'i2',  name:'牛乳',           emoji:'🥛', inStock:true },
+  { id:'i3',  name:'食パン',         emoji:'🍞', inStock:true },
+  { id:'i4',  name:'トマト',         emoji:'🍅', inStock:true },
+  { id:'i5',  name:'玉ねぎ',         emoji:'🧅', inStock:true },
+  { id:'i6',  name:'シャンプー',     emoji:'🧴', inStock:true },
+  { id:'i7',  name:'トイレットペーパー', emoji:'🧻', inStock:true },
+  { id:'i8',  name:'コーヒー',       emoji:'☕', inStock:true },
+  { id:'i9',  name:'バナナ',         emoji:'🍌', inStock:true },
+  { id:'i10', name:'洗剤',           emoji:'🧼', inStock:true },
+  { id:'i11', name:'にんじん',       emoji:'🥕', inStock:true },
+  { id:'i12', name:'お茶',           emoji:'🍵', inStock:true },
+];
+
+/* ═══════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════ */
+let items       = [];
+let activeTab   = 'inventory';
+let editingId   = null;
+let selEmoji    = '📦';
+let modalOpen   = false;
+
+/* ═══════════════════════════════════════════════════════
+   STORAGE
+═══════════════════════════════════════════════════════ */
+function loadItems() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    items = raw ? JSON.parse(raw) : DEFAULTS.map(x => ({ ...x }));
+    if (!raw) saveItems();
+  } catch { items = DEFAULTS.map(x => ({ ...x })); }
+}
+
+function saveItems() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch {}
+}
+
+/* ═══════════════════════════════════════════════════════
+   RENDER — grid
+═══════════════════════════════════════════════════════ */
+function renderGrid() {
+  const grid    = document.getElementById('itemGrid');
+  const emptyEl = document.getElementById('emptyInv');
+
+  if (!items.length) {
+    grid.innerHTML = '';
+    emptyEl.style.display = 'flex';
+    return;
+  }
+  emptyEl.style.display = 'none';
+
+  grid.innerHTML = items.map((item, i) => cardHTML(item, i)).join('');
+  ic();
+}
+
+function cardHTML(item, idx) {
+  const delay = Math.min(idx * 38, 320);
+  const flipped = item.inStock ? '' : ' flipped';
+
+  // Front gradient: soft sage-green
+  const frontBg = 'linear-gradient(148deg,#ECF7EC,#D4EDD4)';
+  const frontShadow = '0 3px 18px rgba(78,128,96,.2)';
+
+  // Back gradient: soft coral
+  const backBg = 'linear-gradient(148deg,#FFF2EE,#FFDDD0)';
+  const backShadow = '0 3px 18px rgba(200,80,60,.18)';
+
+  return `
+<div class="flip-card card-enter h-40" id="card-${item.id}" style="animation-delay:${delay}ms">
+  <div class="flip-inner h-full${flipped}" id="inner-${item.id}">
+
+    <!-- FRONT (in stock) -->
+    <div class="flip-face" onclick="flipItem('${item.id}')"
+      style="background:${frontBg}; box-shadow:${frontShadow}">
+      <div class="w-full flex justify-end">
+        <button onclick="event.stopPropagation();openModal('${item.id}')"
+          class="w-7 h-7 rounded-full flex items-center justify-center transition-colors active:scale-90"
+          style="background:rgba(255,255,255,.55)">
+          <i data-lucide="pencil" class="w-3.5 h-3.5 text-[#4A8A60]"></i>
+        </button>
+      </div>
+      <span class="text-[2.6rem] leading-none">${item.emoji}</span>
+      <div class="w-full text-center">
+        <p class="text-[13px] font-black text-[#1A3520] truncate px-1">${item.name}</p>
+        <div class="flex items-center justify-center gap-1 mt-0.5">
+          <div class="w-1.5 h-1.5 rounded-full bg-[#4E8060]"></div>
+          <p class="text-[10px] font-bold text-[#4E8060]">在庫あり</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- BACK (out of stock) -->
+    <div class="flip-face flip-back" onclick="flipItem('${item.id}')"
+      style="background:${backBg}; box-shadow:${backShadow}">
+      <div class="w-full flex justify-end">
+        <button onclick="event.stopPropagation();openModal('${item.id}')"
+          class="w-7 h-7 rounded-full flex items-center justify-center transition-colors active:scale-90"
+          style="background:rgba(255,255,255,.55)">
+          <i data-lucide="pencil" class="w-3.5 h-3.5 text-[#B06060]"></i>
+        </button>
+      </div>
+      <span class="text-[2.6rem] leading-none" style="filter:grayscale(.25) opacity(.7)">${item.emoji}</span>
+      <div class="w-full text-center">
+        <p class="text-[13px] font-black text-[#4A1A10] truncate px-1">${item.name}</p>
+        <div class="flex items-center justify-center gap-1 mt-0.5">
+          <div class="w-1.5 h-1.5 rounded-full bg-[#D86050]"></div>
+          <p class="text-[10px] font-bold text-[#D86050]">買うもの</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>`;
+}
+
+/* ═══════════════════════════════════════════════════════
+   RENDER — shopping list
+═══════════════════════════════════════════════════════ */
+function renderShopping() {
+  const listEl    = document.getElementById('shopList');
+  const countEl   = document.getElementById('shopCount');
+  const emptyEl   = document.getElementById('emptyShop');
+  const allBtn    = document.getElementById('allBoughtBtn');
+  const out       = items.filter(i => !i.inStock);
+
+  countEl.textContent = `${out.length} 品`;
+
+  if (!out.length) {
+    listEl.innerHTML = '';
+    emptyEl.style.display = 'flex';
+    allBtn.classList.add('hidden');
+    return;
+  }
+  emptyEl.style.display = 'none';
+  allBtn.classList.remove('hidden');
+
+  listEl.innerHTML = out.map((item, i) => `
+    <div class="list-item-in flex items-center bg-white rounded-2xl px-4 py-3.5 mb-2.5"
+      id="li-${item.id}" style="animation-delay:${i*45}ms; box-shadow:0 2px 12px rgba(0,0,0,.07)">
+      <span class="text-[1.9rem] mr-4 flex-shrink-0 leading-none">${item.emoji}</span>
+      <div class="flex-1 min-w-0">
+        <p class="font-black text-[#1A3520] truncate text-[15px]">${item.name}</p>
+        <p class="text-[11px] font-bold text-[#D86050]">在庫切れ</p>
+      </div>
+      <button onclick="markBought('${item.id}')"
+        class="ml-3 px-3.5 py-2 rounded-full text-sm font-black text-[#4E8060] active:scale-90 transition-transform whitespace-nowrap"
+        style="background:#E8F5E8; box-shadow:0 1px 5px rgba(78,128,96,.2)">
+        買った&nbsp;✓
+      </button>
+    </div>
+  `).join('');
+}
+
+/* ═══════════════════════════════════════════════════════
+   UI UPDATES
+═══════════════════════════════════════════════════════ */
+function updateBadge() {
+  const n     = items.filter(i => !i.inStock).length;
+  const badge = document.getElementById('badge');
+  badge.textContent = n > 99 ? '99+' : String(n);
+  badge.classList.toggle('hidden', n === 0);
+}
+
+function updateSummary() {
+  const total = items.length;
+  const out   = items.filter(i => !i.inStock).length;
+  const ins   = total - out;
+  const el    = document.getElementById('summary');
+  if (!total)     el.textContent = 'まだアイテムがありません';
+  else if (!out)  el.textContent = `全 ${total} 品 在庫あり ✨`;
+  else            el.textContent = `在庫あり ${ins} 品 / 要購入 ${out} 品`;
+}
+
+function render() {
+  renderGrid();
+  if (activeTab === 'shopping') renderShopping();
+  updateBadge();
+  updateSummary();
+}
+
+/* ═══════════════════════════════════════════════════════
+   FLIP ITEM
+═══════════════════════════════════════════════════════ */
+function flipItem(id) {
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  item.inStock = !item.inStock;
+  saveItems();
+
+  const inner = document.getElementById(`inner-${id}`);
+  if (inner) inner.classList.toggle('flipped', !item.inStock);
+
+  updateBadge();
+  updateSummary();
+  if (activeTab === 'shopping') renderShopping();
+}
+
+/* ═══════════════════════════════════════════════════════
+   MARK AS BOUGHT
+═══════════════════════════════════════════════════════ */
+function markBought(id) {
+  const el = document.getElementById(`li-${id}`);
+  if (el) el.classList.add('check-out');
+  setTimeout(() => {
+    const item = items.find(i => i.id === id);
+    if (item) {
+      item.inStock = true;
+      saveItems();
+      const inner = document.getElementById(`inner-${id}`);
+      if (inner) inner.classList.remove('flipped');
+      updateBadge();
+      updateSummary();
+      renderShopping();
+    }
+  }, 300);
+}
+
+function markAllBought() {
+  items.forEach(i => { i.inStock = true; });
+  saveItems();
+  items.forEach(i => {
+    const inner = document.getElementById(`inner-${i.id}`);
+    if (inner) inner.classList.remove('flipped');
+  });
+  updateBadge();
+  updateSummary();
+  renderShopping();
+}
+
+/* ═══════════════════════════════════════════════════════
+   TAB SWITCH
+═══════════════════════════════════════════════════════ */
+function switchTab(tab) {
+  if (activeTab === tab) return;
+  activeTab = tab;
+
+  document.getElementById('pane-inventory').classList.toggle('show', tab === 'inventory');
+  document.getElementById('pane-shopping' ).classList.toggle('show', tab === 'shopping');
+  document.getElementById('btn-inventory' ).classList.toggle('active', tab === 'inventory');
+  document.getElementById('btn-shopping'  ).classList.toggle('active', tab === 'shopping');
+
+  if (tab === 'shopping') renderShopping();
+  ic();
+}
+
+/* ═══════════════════════════════════════════════════════
+   MODAL OPEN / CLOSE
+═══════════════════════════════════════════════════════ */
+function openModal(id) {
+  editingId  = id;
+  selEmoji   = '📦';
+
+  const titleEl = document.getElementById('modalTitle');
+  const input   = document.getElementById('nameInput');
+  const delBtn  = document.getElementById('deleteBtn');
+
+  if (id) {
+    const item = items.find(i => i.id === id);
+    if (!item) return;
+    titleEl.textContent = 'アイテムを編集';
+    input.value         = item.name;
+    selEmoji            = item.emoji;
+    delBtn.classList.remove('hidden');
+  } else {
+    titleEl.textContent = 'アイテムを追加';
+    input.value         = '';
+    delBtn.classList.add('hidden');
+  }
+
+  document.getElementById('emojiPreview').textContent = selEmoji;
+  buildEmojiGrid();
+
+  const overlay = document.getElementById('modalOverlay');
+  const sheet   = document.getElementById('modalSheet');
+  overlay.classList.add('open');
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    overlay.classList.add('vis');
+    sheet.classList.add('up');
+  }));
+
+  modalOpen = true;
+  setTimeout(() => { if (modalOpen) input.focus(); }, 360);
+  ic();
+}
+
+function closeModal() {
+  const overlay = document.getElementById('modalOverlay');
+  const sheet   = document.getElementById('modalSheet');
+  overlay.classList.remove('vis');
+  sheet.classList.remove('up');
+  setTimeout(() => overlay.classList.remove('open'), 350);
+  modalOpen  = false;
+  editingId  = null;
+  document.activeElement?.blur?.();
+}
+
+/* ═══════════════════════════════════════════════════════
+   EMOJI PICKER
+═══════════════════════════════════════════════════════ */
+function buildEmojiGrid() {
+  document.getElementById('emojiGrid').innerHTML =
+    EMOJIS.map(e =>
+      `<button class="emoji-btn${e === selEmoji ? ' sel' : ''}" onclick="pickEmoji('${e}')">${e}</button>`
+    ).join('');
+}
+
+function pickEmoji(e) {
+  selEmoji = e;
+  document.getElementById('emojiPreview').textContent = e;
+  document.querySelectorAll('.emoji-btn').forEach(btn =>
+    btn.classList.toggle('sel', btn.textContent.trim() === e)
+  );
+}
+
+/* ═══════════════════════════════════════════════════════
+   SAVE / DELETE ITEM
+═══════════════════════════════════════════════════════ */
+function saveItem() {
+  const input = document.getElementById('nameInput');
+  const name  = input.value.trim();
+
+  if (!name) {
+    input.classList.remove('shake');
+    void input.offsetWidth; // reflow to restart animation
+    input.classList.add('shake');
+    input.style.outline = '2.5px solid #f87171';
+    input.style.outlineOffset = '-1px';
+    setTimeout(() => { input.style.outline = 'none'; input.classList.remove('shake'); }, 400);
+    return;
+  }
+
+  if (editingId) {
+    const item = items.find(i => i.id === editingId);
+    if (item) { item.name = name; item.emoji = selEmoji; }
+  } else {
+    items.push({ id: 'i' + Date.now(), name, emoji: selEmoji, inStock: true });
+  }
+
+  saveItems();
+  closeModal();
+  render();
+}
+
+function deleteItem() {
+  if (!editingId) return;
+  items = items.filter(i => i.id !== editingId);
+  saveItems();
+  closeModal();
+  render();
+}
+
+/* ═══════════════════════════════════════════════════════
+   KEYBOARD SHORTCUTS
+═══════════════════════════════════════════════════════ */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && modalOpen) closeModal();
+  if (e.key === 'Enter'  && modalOpen &&
+      document.activeElement === document.getElementById('nameInput')) saveItem();
+});
+
+/* ═══════════════════════════════════════════════════════
+   LUCIDE HELPER
+═══════════════════════════════════════════════════════ */
+function ic() {
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+/* ═══════════════════════════════════════════════════════
+   PWA ICON (canvas → apple-touch-icon)
+═══════════════════════════════════════════════════════ */
+(function buildIcon() {
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 180;
+    const ctx = c.getContext('2d');
+    // Rounded rect
+    const r = 40;
+    ctx.fillStyle = '#4E8060';
+    ctx.beginPath();
+    ctx.moveTo(r,0); ctx.lineTo(180-r,0);
+    ctx.arcTo(180,0,180,r,r); ctx.lineTo(180,180-r);
+    ctx.arcTo(180,180,180-r,180,r); ctx.lineTo(r,180);
+    ctx.arcTo(0,180,0,180-r,r); ctx.lineTo(0,r);
+    ctx.arcTo(0,0,r,0,r); ctx.closePath(); ctx.fill();
+    // Emoji
+    ctx.font = '96px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🛒', 90, 97);
+    const lnk = document.createElement('link');
+    lnk.rel = 'apple-touch-icon';
+    lnk.href = c.toDataURL('image/png');
+    document.head.appendChild(lnk);
+  } catch {}
+})();
+
+/* ═══════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════ */
+loadItems();
+render();
+ic();
+</script>
+</body>
+</html>
